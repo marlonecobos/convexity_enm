@@ -1,16 +1,63 @@
-# Ecological caveat with hinges: Extrapolation
-#
-# Outside the training range ([-3, 3]):
-# - Quadratics keep curving downward when projected into hotter or drier
-#   conditions than what is inside the calibration area.
-# - Hinges are built with pmin(1, pmax(0, ...)), so they flatten out past min
-#   and max. Something like clamping:
-#      If a hinge model still has medium-high suitability at the edge of the
-#      calibration area, it will hold that medium-high probability as a flat
-#      plateau. Inside calibration environments  it remains convex, but not
-#      necessarily  if projected into novel climates.
-
-
+#' Test whether a fitted model produces a convex niche
+#'
+#' @description
+#' Analytically checks whether a fitted `glmnet_mx` or `glm` model produces
+#' convex suitable regions in environmental space. A model is considered convex
+#' if its linear predictor is concave across the calibration range of all active
+#' continuous variables.
+#'
+#' @param model A fitted model object of class `"glmnet_mx"` or `"glm"`.
+#' @param tol (numeric) Numerical tolerance used when evaluating eigenvalues,
+#'   hinge knot positions, and slope changes. Default is `1e-8`.
+#'
+#' @details
+#' The test evaluates if a niche is convex (an ellipse, diamond, etc.) directly 
+#' from the active (non-zero, non-`NA`) model coefficients:
+#' \itemize{
+#'   \item \strong{Quadratic and product terms:} Active quadratic terms are
+#'     placed on the diagonal of a symmetric matrix \eqn{A}, and half of each
+#'     active interaction (product) coefficient is placed on the corresponding
+#'     off-diagonals. To prevent numerical instability when variables have
+#'     different units, \eqn{A} is rescaled using variable ranges; by
+#'     Sylvester's Law of Inertia, this preserves the signs of all eigenvalues.
+#'     Without hinges, the model is convex (`TRUE`) if and only if all
+#'     eigenvalues of \eqn{A} are strictly negative (`< -tol`), forming a
+#'     closed, downward-curving dome.
+#'   \item \strong{Hinge terms:} When active hinges are present, all eigenvalues
+#'     of \eqn{A} must be non-positive (`<= tol`), and at every interior knot
+#'     the net change in slope must bend downward or stay flat (`<= tol`). If
+#'     \eqn{A} is not strictly negative definite, the function also verifies
+#'     that each variable's slope is positive at its lower bound and negative at
+#'     its upper bound, ensuring a bounded, unimodal response.
+#'   \item \strong{Cases returning `NA`:} Models with no active continuous
+#'     variables, only linear/categorical features, or any active threshold
+#'     feature return `NA`. Linear-only models have no curvature to close a 
+#'     niche, and threshold features introduce step discontinuities that break 
+#'     concavity.
+#' }
+#'
+#' \strong{Extrapolation note:} Hinge features clamp to constant values outside
+#' the training range (`varmin` to `varmax`). Therefore, a hinge model that
+#' returns `TRUE` is guaranteed to be convex inside calibration environments,
+#' but may form flat plateaus (like clamping) if projected into novel climates.
+#'
+#' @return
+#' A single logical value: `TRUE` if the model's linear predictor is
+#' analytically concave (producing convex suitable regions), `FALSE` if it is
+#' non-concave (e.g., U-shaped, saddle, open ridge, or upward hinge kink), or
+#' `NA` if convexity cannot be evaluated.
+#'
+#' @references
+#' Boyd, S., & Vandenberghe, L. (2004). *Convex Optimization*. Cambridge
+#' University Press.
+#'
+#' Soberon, J., & Nakamura, M. (2009). Niches and distributional areas:
+#' Concepts, methods, and assumptions. *Proceedings of the National Academy of
+#' Sciences*, 106(Supplement 2), 19644-19650.
+#'
+#' @importFrom stats coef setNames
+#'
+#' @export
 
 is_convex <- function(model, tol = 1e-8) {
   if (missing(model)) {
