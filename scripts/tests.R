@@ -1,5 +1,6 @@
 
 source("scripts/helper_functions.R")
+source("scripts/is_convex.R")
 
 vmin <- c(bio1 = -3, bio2 = -3)
 vmax <- c(bio1 = 3, bio2 = 3)
